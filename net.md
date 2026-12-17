@@ -702,3 +702,771 @@ connect_timeout: 5
 no_proxy:
   - ".internal.example.com"
   - "10.0.0.0/8"
+tls_inspection:
+  on_detect: warn                 # report it; never treat the proxy's certificate as the target's
+  known_issuers: []               # issuer names that mean "this is the proxy's certificate"
+  detect_by_trust: true           # also detect when only the internal CA trusts a certificate that should be public
+limits:
+  max_concurrency: 100
+  max_requests_per_second: 200
+health_check:
+  url: "https://www.example.org/"
+  expect_status: 200
+  every: 60s
+```
+
+### Profile: `config/profiles/internal.yaml`
+
+```yaml
+name: internal
+description: Systems inside the company network, reached directly
+zone: internal
+allowed_checks: [dns, dns_zone, ping, tcp, http, tls, cipher_scan]
+
+schedule:
+  timezone: UTC
+  max_concurrency: 500
+  checks:
+    tcp: { every: 30s }
+
+dns:
+  resolvers: internal-dns         # a group from config/resolvers.yaml
+  expect_mode: ip
+  ignore_address_changes: false
+  query_authoritative: true
+
+proxy:
+  use: none
+
+network:
+  ping_count: 3
+  tcp_connect_timeout: 3
+
+http:
+  follow_redirects: true
+  max_redirects: 5
+  expect_status: [200]
+
+tls:
+  expect_trust: internal
+
+cipher_scan:
+  enabled: true
+
+mongo:                            # names only; connection details are in mongo.yaml
+  connection: default
+  database: ampnetworktool
+  collections: { results: results, state: state, certificates: certificates, events: events }
+
+alerting:
+  enabled: true
+  recipients:                     # groups from config/alerting/recipients.yaml
+    critical: [platform-ops]
+    warning: [platform-ops]
+```
+
+### Profile: `config/profiles/dmz.yaml`
+
+```yaml
+name: dmz
+description: Company systems in the DMZ, reached directly
+zone: dmz
+allowed_checks: [dns, tcp, http, tls, cipher_scan]
+
+schedule:
+  max_concurrency: 200
+
+dns:
+  resolvers: internal-dns
+  expect_mode: ip
+
+proxy:
+  use: none
+
+network:
+  tcp_connect_timeout: 5
+
+http:
+  follow_redirects: true
+  expect_status: [200]
+
+tls:
+  expect_trust: any               # report which authority signed it; tighten once known
+  crit_days: 14
+
+cipher_scan:
+  enabled: true
+
+mongo:
+  connection: default
+  database: ampnetworktool
+  collections: { results: results, state: state, certificates: certificates, events: events }
+
+alerting:
+  enabled: true
+  recipients:
+    critical: [network-ops]
+    warning: [network-ops]
+```
+
+### Profile: `config/profiles/external.yaml`
+
+```yaml
+name: external
+description: Internet systems the company does not run (partners, vendors, cloud services)
+zone: external
+allowed_checks: [dns, dns_zone, http, tls]    # no ping or raw TCP through the proxy
+
+schedule:
+  max_concurrency: 100
+  checks:
+    http: { every: 2m }
+
+dns:
+  resolvers: public-dns
+  expect_mode: any
+  ignore_address_changes: false
+  query_authoritative: false      # outbound DNS is blocked; see finding 8
+
+proxy:
+  use: default                    # name of a file in config/proxies
+  fallback: []                    # other proxy names to try if this one is unhealthy
+
+http:
+  follow_redirects: true
+  max_redirects: 5
+  expect_status: [200]
+
+tls:
+  expect_trust: public
+  crit_days: 14
+
+cipher_scan:
+  enabled: false                  # third-party systems are not ours to scan
+
+mongo:
+  connection: default
+  database: ampnetworktool
+  collections: { results: results, state: state, certificates: certificates, events: events }
+
+alerting:
+  enabled: true
+  recipients:
+    critical: [network-ops]
+    warning: [network-ops]
+```
+
+### Profile: `config/profiles/akamai.yaml`
+
+```yaml
+name: akamai
+extends: external
+description: Company sites and APIs on the internet, delivered through the Akamai CDN
+
+dns:
+  expect_mode: cname
+  ignore_address_changes: true    # CDN edge IPs change; do not alert on it
+```
+
+### `config/alerting/alerting.yaml`
+
+```yaml
+enabled: true
+poll_seconds: 10                  # how often the alerter looks for new events
+dedupe_minutes: 30                # the same alert is not re-sent inside this window
+reminders:
+  critical_every_minutes: 120     # repeat while still critical; 0 disables
+notify_on_recovery: true
+storm_protection:
+  max_alerts_per_minute: 20       # above this, alerts are grouped into one summary
+  group_by: [profile, cause]
+quiet_hours:
+  enabled: false
+  timezone: UTC
+  from: "22:00"
+  to: "06:00"
+  applies_to: [warning]           # critical alerts are never held
+maintenance_windows: []           # e.g. { tags: [prod], from: "...", to: "...", reason: "..." }
+delivery:
+  retries: 3
+  backoff_seconds: [5, 30, 120]
+```
+
+### `config/alerting/channels.yaml`
+
+```yaml
+channels:
+  email:
+    type: email
+    enabled: true
+    smtp_host: smtp.internal.example.com
+    smtp_port: 25
+    starttls: true
+    auth_env: null                # set a variable name if the mail server needs a login
+    from: ampnetwork@example.com
+    subject_prefix: "[ampnetwork]"
+    templates:
+      alert: alerts/email_alert.html.j2
+      summary: alerts/email_summary.html.j2
+      access_request: alerts/access_request.html.j2
+      access_decision: alerts/access_decision.html.j2
+
+  teams:                          # parked placeholder; not delivered
+    type: teams_api
+    enabled: false
+    api_url_env: AMPNETWORK_TEAMS_API_URL
+    auth:
+      client_id_env: AMPNETWORK_TEAMS_CLIENT_ID
+      client_secret_env: AMPNETWORK_TEAMS_CLIENT_SECRET
+    team: "<team name or ID>"
+    channel: "<channel name or ID>"
+    templates:
+      alert: alerts/teams_message.json.j2
+```
+
+### `config/alerting/recipients.yaml`
+
+Named groups of people. Profiles and routes refer to these names.
+
+```yaml
+recipients:
+  admins:
+    description: Tool administrators; receive access requests and alerts about the tool itself
+    email: [ampnetwork-admins@example.com]
+  platform-ops:
+    description: Owners of internal systems
+    email: [platform-ops@example.com]
+  network-ops:
+    description: Owners of DMZ and internet-facing systems
+    email: [network-ops@example.com]
+```
+
+### `config/alerting/rules.yaml`
+
+```yaml
+rules:
+  # about a monitored target
+  - { name: target-critical,        category: target, severity: critical, when: { event: status_change, to: critical } }
+  - { name: target-warning,         category: target, severity: warning,  when: { event: status_change, to: warning } }
+  - { name: target-recovered,       category: target, severity: info,     when: { event: status_change, to: ok } }
+  - { name: target-pending-long,    category: target, severity: warning,  when: { event: target_pending, for_days: 7 } }
+  - { name: cert-expiring,          category: target, severity: warning,  when: { event: cert_expiry, days_left_below: 30 } }
+  - { name: cert-expiring-soon,     category: target, severity: critical, when: { event: cert_expiry, days_left_below: 7 } }
+  - { name: cert-trust-unexpected,  category: target, severity: warning,  when: { event: cert_trust_mismatch } }
+  - { name: cert-pin-changed,       category: target, severity: warning,  when: { event: cert_pin_mismatch } }
+  - { name: nameserver-set-changed, category: target, severity: critical, when: { event: nameserver_change } }
+  - { name: cipher-policy-violation, category: target, severity: warning, when: { event: cipher_violation } }
+
+  # about the tool and its environment
+  - { name: proxy-down,             category: tool, severity: critical, when: { event: status_change, check: proxy_health, to: critical } }
+  - { name: tls-inspection-detected, category: tool, severity: warning, when: { event: tls_intercepted } }
+  - { name: resolver-disagreement,  category: tool, severity: warning,  when: { event: resolver_disagreement } }
+  - { name: resolver-view-changed,  category: tool, severity: warning,  when: { event: resolver_view_mismatch } }
+  - { name: daemon-heartbeat-missing, category: tool, severity: critical, when: { event: heartbeat_missing, for_seconds: 180 } }
+  - { name: tool-errors,            category: tool, severity: warning,  when: { event: tool_error, count_at_least: 5, within_minutes: 10 } }
+  - { name: results-buffering,      category: tool, severity: warning,  when: { event: buffer_growing, above_mb: 100 } }
+  - { name: local-cert-expiring,    category: tool, severity: warning,  when: { event: local_cert_expiry, days_left_below: 30 } }
+
+  # administration
+  - { name: access-requested,       category: admin, severity: info, when: { event: access_request } }
+  - { name: access-decided,         category: admin, severity: info, when: { event: access_decision } }
+```
+
+### `config/alerting/routes.yaml`
+
+```yaml
+# Routes are read top to bottom. Every matching route applies until one sets stop: true.
+# recipients can be:  profile   -> the groups named in the target's profile for that severity
+#                     [groups]  -> named groups from recipients.yaml
+#                     requester -> the person who submitted an access request
+routes:
+  - match: { rule: access-requested }
+    channel: email
+    recipients: [admins]
+    stop: true
+  - match: { rule: access-decided }
+    channel: email
+    recipients: requester
+    stop: true
+  - match: { category: tool }
+    channel: email
+    recipients: [admins]
+    stop: true
+  - match: { category: target, severity: [critical, warning, info] }
+    channel: email
+    recipients: profile
+  - match: { category: target, severity: [critical] }
+    channel: teams                # disabled placeholder; skipped
+    recipients: profile
+default:
+  channel: email
+  recipients: [admins]
+```
+
+### `config/dashboard.yaml`
+
+```yaml
+connections:
+  read: readonly                  # monitoring data
+  admin: dashboard_rw             # allowed_users, access_requests, events
+refresh_seconds: 30
+cache_ttl_seconds: 15
+default_time_range: 24h
+timezone: UTC
+page_size: 50
+
+access:
+  collection: allowed_users
+  roles: [admin, readonly]
+  identity_source: header         # header: SOEID supplied by the sign-in in front of the app
+                                  # prompt: visitor types it (development only; not secure)
+  identity_header: X-Remote-User
+  request_reason_min_chars: 20
+```
+
+### `config/api.yaml`
+
+```yaml
+host: 0.0.0.0
+port: 8443
+tls:
+  cert_file: certs/server/api.crt
+  key_file: certs/server/api.key
+auth:
+  type: client_credentials
+  id_header: X-Client-Id
+  key_header: X-Client-Key
+  max_failed_per_minute: 10       # per client ID and per source address
+  key_expiry_days: 365
+rate_limit_per_minute: 600        # per client
+scopes: [read, write, run]
+```
+
+### `config/watchdog.env`
+
+```
+# Daemons that must be running
+EXPECTED_DAEMONS="probe-internal probe-dmz probe-external probe-akamai alerter maintenance api dashboard"
+
+MAX_HEARTBEAT_AGE_SECONDS=180
+RESTART_DEAD_DAEMONS=true
+MAX_RESTARTS_PER_HOUR=3
+MIN_FREE_DISK_MB=1024
+
+NOTIFY_EMAIL="ampnetwork-admins@example.com"
+NOTIFY_COOLDOWN_MINUTES=30
+```
+
+Crontab entry (`deploy/cron/watchdog.cron`):
+
+```
+*/5 * * * * <install-dir>/bin/watchdog.sh >> <install-dir>/logs/watchdog.log 2>&1
+```
+
+### Targets
+
+A target names its profile and adds only what is unique to it.
+
+Internal host:
+
+```yaml
+name: app-prod
+profile: internal
+host: app01.internal.example.com
+enabled: true
+tags: [app, prod]
+checks:
+  dns:  { expect: { ip: 10.0.10.20 } }
+  ping: {}
+  tcp:  { ports: [22, 8443] }
+  http: { url: "https://app01.internal.example.com:8443/health" }
+  tls:  { port: 8443 }
+  cipher_scan: true
+```
+
+DMZ host (we connect to one machine but ask for the public site's certificate):
+
+```yaml
+name: dmz-gateway
+profile: dmz
+host: gw01.dmz.example.com
+enabled: true
+tags: [dmz]
+checks:
+  tcp:  { ports: [443] }
+  http: { url: "https://gw01.dmz.example.com/health", headers: { Host: "www.example.com" } }
+  tls:
+    port: 443
+    sni: www.example.com                      # the site name to announce
+    expect_san: [www.example.com]             # pin: these names must be on the certificate
+    expect_issuer: "CN=Example Public CA"     # pin: warn if the issuer changes
+  cipher_scan: true
+```
+
+Company API delivered through Akamai:
+
+```yaml
+name: public-api
+profile: akamai
+host: api.example.com
+enabled: true
+tags: [public, akamai]
+checks:
+  dns:  { expect: { cname: api.example.com.cdn-provider.example } }
+  dns_other_views:
+    - { profile: internal, expect: nxdomain, every: 5m }
+  http: { url: "https://api.example.com/", expect_status: [200, 401, 403] }
+  tls:  { port: 443 }
+```
+
+Third-party URL (with one setting overridden):
+
+```yaml
+name: partner-service
+profile: external
+host: service.partner.example
+enabled: true
+tags: [external, third-party]
+checks:
+  http: { url: "https://service.partner.example/status" }
+  tls:  { port: 443, crit_days: 21 }    # per-target override of a profile setting
+```
+
+Non-HTTP TLS services (STARTTLS and mutual TLS):
+
+```yaml
+name: mail-relay
+profile: internal
+host: smtp.internal.example.com
+checks:
+  tcp: { ports: [25] }
+  tls: { port: 25, starttls: smtp }
+---
+name: secure-backend
+profile: internal
+host: backend.internal.example.com
+checks:
+  tls:
+    port: 9443
+    client_cert:
+      cert_path: certs/client/backend-client.crt
+      key_path:  certs/client/backend-client.key
+```
+
+DNS zones:
+
+```yaml
+name: zone-internal
+profile: internal
+dns_zone: internal.example.com
+checks:
+  dns_zone: { min_nameservers: 2 }
+---
+name: zone-public
+profile: external
+dns_zone: example.com
+tags: [dns]
+checks:
+  dns_zone:
+    expect_nameservers: [ns1.dns-provider.example, ns2.dns-provider.example]
+```
+
+## Documentation
+
+All documentation lives in `docs/` and is written alongside the code, not after it.
+
+```
+docs/
+├── index.md                  # what the tool is, where to start
+├── getting-started.md        # install, first profile, first target, first result
+├── architecture.md           # components, data flow, diagrams
+├── glossary.md               # network and TLS terms in plain language (DNS, NS, CNAME, SNI, pinning, proxy, ...)
+├── configuration/
+│   ├── app.md
+│   ├── mongo.md
+│   ├── logging.md
+│   ├── resolvers.md
+│   ├── profiles.md
+│   ├── proxies.md
+│   ├── targets.md
+│   ├── alerting.md           # channels, recipients, rules, routes
+│   ├── dashboard.md
+│   ├── api.md
+│   └── watchdog.md
+├── checks/                   # one page per check: what it does, settings, result fields, failure causes
+├── data-model.md             # every collection, every field, indexes, retention
+├── alerting.md               # events, rules, routes, recipients, templates, suppression
+├── dashboard.md              # pages, filters, how each chart is calculated
+├── api.md                    # endpoints, client ID and key, scopes
+├── cli.md
+├── operations/
+│   ├── install.md
+│   ├── daemons.md            # start/stop scripts, systemd units, adding a probe, sharding
+│   ├── watchdog.md           # what it checks, the cron entry, what its emails mean
+│   ├── discovery.md          # finding DNS servers, classifying them, testing direct DNS, reading the environment report
+│   ├── access.md             # adding the first admins, onboarding users, issuing API clients
+│   ├── certificates.md       # what lives in certs/, how to add and renew files
+│   ├── scaling.md            # the records-per-day formula, limits, tuning, load test results
+│   ├── runbook.md            # for every alert rule: what it means, what to check, how to fix
+│   ├── troubleshooting.md
+│   └── upgrade.md
+├── development/
+│   ├── adding-a-check.md
+│   ├── adding-a-channel.md
+│   ├── adding-a-profile.md
+│   ├── testing.md
+│   └── coding-standards.md
+├── security.md               # secrets, certificates, accounts, what is never stored
+└── decisions/                # short records of design decisions and why
+```
+
+## Acceptance Criteria
+
+### Project structure
+
+- [ ] The project root is `ampnetwork` with `src`, `tests`, `docs`, `config`, `templates`, `certs`, `bin`, `deploy`, `README.md`, and `pyproject.toml`.
+- [ ] `src` contains `api`, `cli`, `daemons`, `dashboard`, `checks`, `settings`, `scheduling`, `alerting`, `diagnostics`, `net`, `core`, and `common`.
+- [ ] `bin` contains the CLI, start, stop, and status scripts, and the watchdog script.
+- [ ] Private keys, credentials, logs, and runtime files are excluded from version control.
+
+### Daemons and scheduling
+
+- [ ] Each profile runs as its own probe daemon, started by profile name; all daemons run on one server.
+- [ ] Daemons can be started, stopped, and checked with the `bin/` scripts, and optionally through systemd.
+- [ ] A probe runs only the targets of its own profile (and shard).
+- [ ] Each check type runs on an interval (`every`) or a clock schedule (`cron`) in the profile's timezone; a target can override it.
+- [ ] A run that is still in progress when the next is due is skipped and recorded as an overrun.
+- [ ] A second probe for the same profile and shard refuses to start while the first holds the lease.
+- [ ] `--once` runs every check once and exits with a status code.
+- [ ] On a stop signal, in-flight checks finish or are cancelled within the grace period and results are flushed.
+- [ ] Every daemon writes a heartbeat to MongoDB and to a local file at the configured interval.
+- [ ] One failing or hanging check never blocks the others; each has a hard timeout.
+
+### Watchdog
+
+- [ ] `bin/watchdog.sh` runs from cron and needs neither Python, MongoDB, nor the alerter.
+- [ ] It detects a daemon that is not running and a running daemon whose local heartbeat is stale.
+- [ ] It restarts a dead or stuck daemon up to the configured limit per hour, then only reports.
+- [ ] It checks free disk space against the configured minimum.
+- [ ] It emails the admin address directly, with a cooldown between repeated messages.
+- [ ] Every run is written to `logs/watchdog.log`.
+- [ ] Its settings are read from `config/watchdog.env`.
+
+### Scale
+
+- [ ] The documentation states the records-per-day formula and the sizing it leads to.
+- [ ] A load test at the agreed starting load, and at 5,000 targets (about 20,000 check runs per minute), completes a one-hour run with no overruns, no lost results, and stable memory.
+- [ ] Per-resolver, per-proxy, and per-host limits are enforced and visible in the probe's heartbeat.
+- [ ] With `results.detail: on_change`, full detail is stored on status change, on failure, and at least once per `full_detail_every`; other runs store compact results.
+- [ ] A profile can be split across shard daemons, and every target is run by exactly one shard.
+- [ ] Targets can be imported and updated in bulk from a file.
+- [ ] Dashboard pages and API lists respond within two seconds at the test scale.
+
+### Profiles
+
+- [ ] The profiles `internal`, `dmz`, `external`, and `akamai` exist, and `akamai` extends `external`.
+- [ ] A profile is one YAML file with the sections `allowed_checks`, `schedule`, `dns`, `proxy`, `network`, `http`, `tls`, `cipher_scan`, `mongo`, and `alerting`.
+- [ ] Profiles can also be defined in MongoDB; the same name in a file and in MongoDB is a validation error.
+- [ ] Every target names exactly one profile; a target with a missing or unknown profile is rejected.
+- [ ] A profile can extend one other profile and override only what differs; circular or missing parents are rejected.
+- [ ] Settings resolve in the order: built-in defaults → `defaults` → parent profile → profile → target override.
+- [ ] A target check that is not in its profile's `allowed_checks` is rejected at validation with a clear message.
+- [ ] The CLI can print the effective settings of a profile or a target after inheritance and overrides.
+- [ ] A change to a profile applies to all its targets and is recorded as an event.
+- [ ] Every result records the profile name and profile version that produced it.
+- [ ] Adding a new profile requires no code change.
+
+### Checks
+
+- [ ] DNS record, DNS zone, ping, TCP, HTTP, TLS, cipher scan, and proxy health checks are implemented behind one interface.
+- [ ] Targets can be an IP, a hostname, a URL, or a DNS zone.
+- [ ] Every result records status (`ok`, `warning`, `critical`, `unknown`), response time, and an error class.
+- [ ] HTTP results include the response code and a timing breakdown.
+- [ ] All network I/O in checks is asynchronous; blocking tools run in a subprocess.
+
+### Observe and report
+
+- [ ] Connection failures are recorded as "no reply", "refused", or "reset", each with a plain-language hint.
+- [ ] A new target is `pending` until its first successful connection, raises no critical alerts while pending, and is listed on the Pending targets page.
+- [ ] A target still pending after the configured number of days raises a reminder.
+- [ ] Every TLS result records which CA bundle trusts the certificate, or that none does.
+- [ ] A certificate trusted by a different authority than the profile's `expect_trust` is a warning; one trusted by none is critical.
+- [ ] `ampnetwork diagnose` reports the server's DNS servers and their observed views, whether direct DNS to the internet is open or blocked, each proxy's reachability and TLS inspection finding, and the validity of each certificate file.
+- [ ] The environment report is stored in `diagnostics`, refreshed at probe start, and shown on the dashboard.
+
+### DNS servers and records
+
+- [ ] `config/resolvers.yaml` lists every known DNS server with its address, view, confirmed flag, source, and date, and defines named groups.
+- [ ] Profiles refer to a resolver group by name; an unknown group is a validation error.
+- [ ] `ampnetwork dns classify` tests a server with the canary names and reports its view; `--write` records it.
+- [ ] A resolver with view `unknown` is not used for checks; an unconfirmed resolver is used and flagged on the dashboard.
+- [ ] The canary test is repeated on the configured interval, and a resolver whose behavior no longer matches its recorded view raises a warning.
+- [ ] DNS results record the result code (NOERROR, NXDOMAIN, NODATA, SERVFAIL, REFUSED, timeout) as distinct values.
+- [ ] DNS results record the full alias chain and the final addresses.
+- [ ] A DNS check supports the expectations `ip`, `cname`, `any`, and `nxdomain`.
+- [ ] Resolvers within one group that disagree raise a warning.
+- [ ] A target can run an additional DNS check against another profile's resolvers.
+- [ ] With `ignore_address_changes: true`, a change of address does not change the target's status.
+
+### DNS zones
+
+- [ ] A zone check reports the NS set and the SOA record as seen through the profile's resolvers.
+- [ ] When `expect_nameservers` is set, a missing, extra, or changed name server changes the target's status and creates an event.
+- [ ] The addresses of the name servers are recorded, and a change in them is logged as an event.
+- [ ] With `query_authoritative: true`, each authoritative server is queried directly, and its response time and SOA serial are recorded.
+- [ ] SOA serials that differ between authoritative servers raise a warning.
+- [ ] An authoritative server that cannot be reached directly is reported as `unknown`, not `critical`.
+
+### Proxies
+
+- [ ] Each proxy is defined in its own file under `config/proxies/`; the project ships with `default.yaml`, and any number can be added.
+- [ ] Profiles and targets refer to proxies by name; a name with no matching file is a validation error.
+- [ ] A profile can list fallback proxies; when the proxy in use is unhealthy, the first healthy fallback is used.
+- [ ] Every result that went through a proxy records which proxy was used.
+- [ ] Addresses matching `no_proxy` are reached directly.
+- [ ] Proxy credentials are read from an environment variable or secret store and never appear in config, MongoDB, logs, or results.
+- [ ] With `resolve_dns: proxy`, name resolution is left to the proxy, and the result records `resolved_by: proxy`.
+- [ ] Proxy unreachable, proxy authentication failed, and tunnel refused are reported as distinct proxy errors.
+- [ ] Each proxy has one health check, shared by all profiles that use it.
+- [ ] When a proxy is down with no healthy fallback, targets behind it are reported as `unknown` with cause `proxy`, and only the proxy alerts.
+- [ ] When a proxy presents its own certificate, the result is a `warning` stating that the target's real certificate was not seen, is marked `intercepted: true`, raises one alert per proxy, and is excluded from the certificate inventory.
+- [ ] Each proxy's concurrency and request-rate limits are enforced.
+
+### TLS
+
+- [ ] A profile's `tls` section defines the expected trust, minimum protocol version, hostname verification, and expiry thresholds.
+- [ ] CA bundles, client certificates, and the API's certificate are read from `certs/`; a missing file is a validation error.
+- [ ] TLS results include protocol, cipher, full chain, subject, SAN, issuer, serial, fingerprint, validity dates, and days to expiry.
+- [ ] Certificate details are collected even when validation fails; trust, hostname match, and expiry are separate result fields.
+- [ ] Expiry thresholds apply to every certificate in the chain.
+- [ ] A negotiated protocol below `min_version` raises a warning.
+- [ ] A target can set `port`, `sni`, `starttls`, and `client_cert`.
+- [ ] With `sni` set, the check announces that name and judges the hostname match against it.
+- [ ] `expect_issuer`, `expect_san`, and `expect_fingerprint` raise a warning and an event when the certificate does not match.
+- [ ] TLS checks work through a proxy tunnel when the profile uses a proxy.
+- [ ] Client keys are referenced by path and are never stored in MongoDB or written to logs.
+- [ ] Certificate files under `certs/` that are close to expiry raise an event.
+
+### Cipher scans
+
+- [ ] A cipher scan runs only when the profile enables it and the target sets `cipher_scan: true`.
+- [ ] The scan lists every accepted protocol and cipher.
+- [ ] Results are evaluated against the cipher policy, and each violation is listed.
+- [ ] Scans respect their own schedule and concurrency limit.
+
+### Storage
+
+- [ ] All data is stored in the `ampnetworktool` database.
+- [ ] All profiles write to the same collections, and every probe-written document carries `profile`, `target`, and `check`.
+- [ ] Indexes lead with `profile`, and results can be queried and expired per profile.
+- [ ] All MongoDB connection settings live in `config/mongo.yaml`; a profile contains only a connection name, a database, and collection names.
+- [ ] `pymongo` is the only MongoDB driver: its async API in daemons and the API, its sync API in the dashboard.
+- [ ] Driver calls exist only inside `src/core/db`; all other code uses typed repositories.
+- [ ] Every stored document is a model with a `schema_version` and its own collection and index definitions.
+- [ ] `ampnetwork db migrate` creates missing collections (including time-series options) and indexes.
+- [ ] Results are written in batches; range queries are bounded and list queries have a limit.
+- [ ] Data expires according to `retention_days`.
+- [ ] If MongoDB is unavailable, results buffer to local disk and flush in order on reconnect.
+- [ ] Hourly and daily rollups are built per target and check.
+
+### Alerting
+
+- [ ] Alerting is configured by `alerting.yaml`, `channels.yaml`, `recipients.yaml`, `rules.yaml`, and `routes.yaml`, all validated on load.
+- [ ] Probes write events only; the alerter daemon is the only component that sends alerts.
+- [ ] Rules turn events into alerts with a severity and a category.
+- [ ] Recipient groups are defined once and referred to by name; an unknown group in a profile or route is a validation error.
+- [ ] Each profile names the recipient groups for its alerts by severity, and an alert about a target is sent to its profile's groups.
+- [ ] Access requests and alerts about the tool itself are sent to the `admins` group.
+- [ ] The `email` channel delivers alerts with an HTML template.
+- [ ] The `teams_api` channel type exists with validated configuration and is disabled; a route that names it sends nothing and raises no error.
+- [ ] A new channel type can be added without changing the alerter.
+- [ ] The same alert is not re-sent inside the de-duplication window; reminders follow the configured interval.
+- [ ] A target goes critical only after N consecutive failures (flap damping), and alerts are sent on status changes, not on every failed run.
+- [ ] Quiet hours, maintenance windows, and storm protection suppress or group alerts as configured; critical alerts are never held by quiet hours.
+- [ ] A recovery notification is sent when a target returns to `ok`.
+- [ ] Every delivery attempt is recorded; a delivery that fails after retries raises a tool error.
+- [ ] `ampnetwork alert test --recipients <group>` sends a test alert.
+
+### Logging and error handling
+
+- [ ] Every log line is structured JSON with time, level, daemon, profile, target, check, run ID, error class, and message.
+- [ ] Logs go to the console and to rotating files per daemon and profile.
+- [ ] Target failures are stored as results; tool failures are stored as error events; the two are never mixed.
+- [ ] Log entries at `ERROR` and above are also written as events, rate-limited per identical error.
+- [ ] All errors derive from one exception hierarchy with the documented classes.
+- [ ] An unexpected exception in a check produces an `unknown` result and an error event with a traceback, and the probe keeps running.
+- [ ] MongoDB and alert-delivery calls retry with backoff and a hard stop.
+- [ ] Secrets are redacted from logs, events, and results.
+- [ ] Daemons and CLI commands exit with documented exit codes.
+
+### Dashboard
+
+- [ ] A Streamlit app provides the pages Request access, Overview, Target detail, Pending targets, DNS, Certificates, Ciphers, Proxies, Alerts and events, Probes and environment, Configuration, and Onboard users.
+- [ ] Monitoring data is read with a read-only account.
+- [ ] Every monitoring page can be filtered by profile, zone, tag, status, and time range; tables are paged and searchable.
+- [ ] Charts for ranges longer than one day read from rollups.
+- [ ] Each page shows when its data was last updated and refreshes on the configured interval.
+- [ ] A stale or missing daemon heartbeat is shown prominently on every monitoring page.
+
+### Dashboard access
+
+- [ ] The `allowed_users` collection holds one document per user with `soeid` (unique), `name`, `role` (`admin` or `readonly`), and `ts`.
+- [ ] A visitor whose SOEID is not in `allowed_users` sees only the Request access page, with a "you need access" message.
+- [ ] The request form requires a reason of at least the configured length.
+- [ ] Submitting a request stores it in `access_requests` and emails the `admins` group with the requester's details and reason.
+- [ ] A visitor with a pending request sees its status and cannot submit a duplicate.
+- [ ] An admin can approve or reject a request with a note, and the requester is emailed the decision.
+- [ ] An admin can add a user directly (name, SOEID, role), change a role, and remove a user.
+- [ ] `readonly` sees the monitoring pages; `admin` also sees Configuration and Onboard users; access is enforced on every page load.
+- [ ] The first admins can be added by hand in MongoDB or with `ampnetwork user add`.
+- [ ] Every request, decision, and user change is recorded as an event with who did it and when.
+- [ ] The dashboard's write account can write only to `allowed_users`, `access_requests`, and `events`.
+- [ ] The SOEID source is configurable, and the `prompt` source shows a visible "not secure, development only" notice.
+
+### API
+
+- [ ] The API exposes health, daemons, targets, effective profiles, state, results, certificates, events, alerts, and diagnostics.
+- [ ] Every call requires a valid client ID and client key; a missing or wrong pair is rejected and logged.
+- [ ] Client keys are stored only as hashes and are displayed once, at creation.
+- [ ] Each client has scopes (`read`, `write`, `run`), and a call outside its scopes is rejected.
+- [ ] A client can be disabled, and a key expires after the configured period.
+- [ ] Failed sign-ins and request rates are limited per client.
+- [ ] The API is served over HTTPS only.
+- [ ] Targets can be created, updated, enabled, disabled, and bulk-imported, validated by the same models as the config loader.
+- [ ] A check can be run on demand, and an alert can be acknowledged or silenced.
+- [ ] Every write is recorded as an event with the client ID.
+
+### Documentation
+
+- [ ] `docs/` contains the pages listed under Documentation.
+- [ ] Every configuration key is documented with its type, default, and an example.
+- [ ] Every check has a page describing its settings, result fields, and failure causes.
+- [ ] Every collection and field is documented in the data model.
+- [ ] Every alert rule has a runbook entry: what it means, what to check, how to fix.
+- [ ] The discovery guide gives the commands for finding and classifying DNS servers and for testing direct DNS.
+- [ ] The glossary explains every network and TLS term used, in plain language.
+- [ ] The README covers purpose, quick start, and links into `docs/`.
+- [ ] No real host names, IP addresses, or credentials appear in the repository, the docs, or this story.
+
+## Build Phases
+
+1. **Foundation:** project skeleton, config loading and validation (`app`, `mongo`, `logging`, resolvers, profiles, proxies), data models, database layer and migrations, logging and error framework, CLI, start/stop scripts.
+2. **Probes:** daemon lifecycle, scheduler, rate limits, leases, heartbeats, the `internal` profile, DNS, ping, and TCP checks, results and state, pending targets.
+3. **Discovery:** `diagnose`, resolver classification, view verification, the environment report.
+4. **HTTP and TLS:** proxy support, fallback, and proxy health; TLS inspection detection; trust reporting; the `dmz`, `external`, and `akamai` profiles; SNI, pins, STARTTLS, client certificates; the certificate inventory.
+5. **Alerting:** events, rules, suppression, recipients linked to profiles, routes, the email channel, templates, the alerter daemon; the Teams channel as a disabled placeholder.
+6. **Watchdog:** local heartbeat files, `bin/watchdog.sh`, the cron entry.
+7. **Dashboard and API:** rollups, the maintenance daemon, the Streamlit pages, `allowed_users` and access requests, the API with client ID and key.
+8. **Slow checks:** DNS zone checks and cipher scans with the cipher policy.
+9. **Hardening:** tests against fake servers, the disk buffer, sharding, the load test at scale, documentation review.
+10. **Later (parked):** Microsoft Teams delivery through the API.
+
+Documentation for each phase is delivered with that phase.
+
+## Open Questions
+
+- **Trusted SOEID.** Where does the dashboard get the visitor's SOEID from? The allow-list only protects the dashboard once the ID comes from a sign-in that the visitor cannot fake.
+- **Starting load.** How many targets, and how often should each be checked, on day one? Records per day = targets × checks per target × runs per day; this sets the load-test numbers and the MongoDB sizing.
+- **Canary names.** Which internal-only name and which public-only name should the tool use to classify DNS servers?
+- **Watchdog mail.** Does the server have a working local mail command for the watchdog's emails?
+- **Server outage.** A watchdog on the same server cannot notice that the server itself is down. Is there something outside the server that can?
