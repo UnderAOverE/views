@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TLS health – support view</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+body{margin:0;background:#F4F5F7;font-family:Inter,system-ui,sans-serif;color:#101828}
+a{color:#1D4ED8}a:hover{color:#1E3A8A}
+button{font-family:inherit;cursor:pointer}
+.t{width:100%;min-width:1120px;border-collapse:separate;border-spacing:0;overflow:clip;font-size:13px}
+.t th,.t td{text-align:left;padding:12px 14px;border-bottom:1px solid #E4E7EC;vertical-align:top}
+.t thead th{font-size:12px;font-weight:600;color:#475467;background:#F9FAFB}
+.t tbody tr:last-child th,.t tbody tr:last-child td{border-bottom:0}
+.t tbody th{font-weight:600}
+</style>
+</head>
+<body>
+<div style="max-width: 1440px; margin: 0 auto; padding: 24px 32px 48px; box-sizing: border-box; display: flex; flex-direction: column; gap: 24px">
+
+<header style="display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: space-between">
+<div style="display: flex; flex-direction: column; gap: 4px">
+<h1 style="margin: 0; font-size: 24px; font-weight: 700">TLS health</h1>
+<div style="font-size: 13px; color: #475467">6 endpoints monitored · last scan 30 Dec 2026, 09:11 · next scan in 26 min · sample data</div>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center">
+<label style="display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #475467">Search endpoints
+<input type="search" placeholder="Host, issuer, fingerprint" style="min-height: 44px; width: 240px; padding: 0 12px; border: 1px solid #98A2B3; border-radius: 8px; font: inherit; font-size: 14px; box-sizing: border-box"></label>
+<label style="display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #475467">Environment
+<select style="min-height: 44px; padding: 0 12px; border: 1px solid #98A2B3; border-radius: 8px; font: inherit; font-size: 14px; background: #fff"><option>Production</option><option>Staging</option><option>All</option></select></label>
+<button style="align-self: flex-end; min-height: 44px; padding: 0 16px; border: 0; border-radius: 8px; background: #1D4ED8; color: #fff; font-size: 14px; font-weight: 600">Scan now</button>
+</div>
+</header>
+
+<section aria-label="Summary" style="display: flex; flex-wrap: wrap; gap: 16px">
+<div style="flex: 1 1 180px; background: #fff; border: 1px solid #E4E7EC; border-top: 4px solid #B42318; border-radius: 10px; padding: 16px">
+<div style="font-size: 13px; font-weight: 600; color: #912018">Critical · act now</div>
+<div style="font-size: 36px; font-weight: 700; line-height: 1.2">2</div>
+<div style="font-size: 12px; color: #475467">Expiry within 7 days, or weak protocol or cipher</div>
+</div>
+<div style="flex: 1 1 180px; background: #fff; border: 1px solid #E4E7EC; border-top: 4px solid #F79009; border-radius: 10px; padding: 16px">
+<div style="font-size: 13px; font-weight: 600; color: #7A2E0E">Warning · plan it</div>
+<div style="font-size: 36px; font-weight: 700; line-height: 1.2">1</div>
+<div style="font-size: 12px; color: #475467">Any cert in the chain expires within 30 days</div>
+</div>
+<div style="flex: 1 1 180px; background: #fff; border: 1px solid #E4E7EC; border-top: 4px solid #3538CD; border-radius: 10px; padding: 16px">
+<div style="font-size: 13px; font-weight: 600; color: #2D3282">Changed · review</div>
+<div style="font-size: 36px; font-weight: 700; line-height: 1.2">1</div>
+<div style="font-size: 12px; color: #475467">Chain, protocols or ciphers differ from baseline</div>
+</div>
+<div style="flex: 1 1 180px; background: #fff; border: 1px solid #E4E7EC; border-top: 4px solid #067647; border-radius: 10px; padding: 16px">
+<div style="font-size: 13px; font-weight: 600; color: #05603A">Healthy</div>
+<div style="font-size: 36px; font-weight: 700; line-height: 1.2">2</div>
+<div style="font-size: 12px; color: #475467">Matches baseline, nothing expiring</div>
+</div>
+</section>
+
+<div style="display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
+<section style="flex: 999 1 560px; min-width: 0; background: #fff; border: 1px solid #E4E7EC; border-radius: 10px">
+<div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; padding: 16px 20px; border-bottom: 1px solid #E4E7EC">
+<h2 style="margin: 0; font-size: 16px; font-weight: 700">Needs attention</h2>
+<div style="font-size: 13px; color: #475467">6 open · most urgent first</div>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 14px 20px; border-bottom: 1px solid #E4E7EC">
+<span style="padding: 2px 8px; border-radius: 999px; background: #FEE4E2; color: #912018; font-weight: 600; font-size: 12px">Critical</span>
+<div style="flex: 1 1 300px; min-width: 0">
+<div style="font-size: 14px; font-weight: 600">Leaf certificate expires in 5 days</div>
+<div style="font-size: 13px; color: #475467">payments.example.com:443 · expires 4 Jan 2027 · unassigned</div>
+</div>
+<div style="display: flex; gap: 8px">
+<button style="min-height: 44px; padding: 0 14px; border: 0; border-radius: 8px; background: #101828; color: #fff; font-size: 13px; font-weight: 600">Create renewal ticket</button>
+<button style="min-height: 44px; padding: 0 14px; border: 1px solid #98A2B3; border-radius: 8px; background: #fff; color: #101828; font-size: 13px; font-weight: 600">Acknowledge</button>
+</div>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 14px 20px; border-bottom: 1px solid #E4E7EC">
+<span style="padding: 2px 8px; border-radius: 999px; background: #FEE4E2; color: #912018; font-weight: 600; font-size: 12px">Critical</span>
+<div style="flex: 1 1 300px; min-width: 0">
+<div style="font-size: 14px; font-weight: 600">TLS 1.0 newly enabled</div>
+<div style="font-size: 13px; color: #475467">sso.example.com:443 · baseline was TLS 1.2, 1.3 · detected 29 Dec, 21:40</div>
+</div>
+<div style="display: flex; gap: 8px">
+<button style="min-height: 44px; padding: 0 14px; border: 0; border-radius: 8px; background: #101828; color: #fff; font-size: 13px; font-weight: 600">Create ticket</button>
+<button style="min-height: 44px; padding: 0 14px; border: 1px solid #98A2B3; border-radius: 8px; background: #fff; color: #101828; font-size: 13px; font-weight: 600">Acknowledge</button>
+</div>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 14px 20px; border-bottom: 1px solid #E4E7EC">
+<span style="padding: 2px 8px; border-radius: 999px; background: #FEE4E2; color: #912018; font-weight: 600; font-size: 12px">Critical</span>
+<div style="flex: 1 1 300px; min-width: 0">
+<div style="font-size: 14px; font-weight: 600">Weak cipher suite added</div>
+<div style="font-size: 13px; color: #475467">sso.example.com:443 · TLS_RSA_WITH_3DES_EDE_CBC_SHA · detected 29 Dec, 21:40</div>
+</div>
+<div style="display: flex; gap: 8px">
+<button style="min-height: 44px; padding: 0 14px; border: 0; border-radius: 8px; background: #101828; color: #fff; font-size: 13px; font-weight: 600">Create ticket</button>
+<button style="min-height: 44px; padding: 0 14px; border: 1px solid #98A2B3; border-radius: 8px; background: #fff; color: #101828; font-size: 13px; font-weight: 600">Acknowledge</button>
+</div>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 14px 20px; border-bottom: 1px solid #E4E7EC">
+<span style="padding: 2px 8px; border-radius: 999px; background: #FEF0C7; color: #7A2E0E; font-weight: 600; font-size: 12px">Warning</span>
+<div style="flex: 1 1 300px; min-width: 0">
+<div style="font-size: 14px; font-weight: 600">Intermediate certificate expires in 21 days</div>
+<div style="font-size: 13px; color: #475467">sso.example.com:443 · Example Issuing CA G2 · expires 20 Jan 2027</div>
+</div>
+<div style="display: flex; gap: 8px">
+<button style="min-height: 44px; padding: 0 14px; border: 0; border-radius: 8px; background: #101828; color: #fff; font-size: 13px; font-weight: 600">Create ticket</button>
+<button style="min-height: 44px; padding: 0 14px; border: 1px solid #98A2B3; border-radius: 8px; background: #fff; color: #101828; font-size: 13px; font-weight: 600">Acknowledge</button>
+</div>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 14px 20px; border-bottom: 1px solid #E4E7EC">
+<span style="padding: 2px 8px; border-radius: 999px; background: #FEF0C7; color: #7A2E0E; font-weight: 600; font-size: 12px">Warning</span>
+<div style="flex: 1 1 300px; min-width: 0">
+<div style="font-size: 14px; font-weight: 600">Leaf certificate expires in 24 days</div>
+<div style="font-size: 13px; color: #475467">api.example.com:443 · expires 23 Jan 2027 · assigned to [OWNER]</div>
+</div>
+<div style="display: flex; gap: 8px">
+<button style="min-height: 44px; padding: 0 14px; border: 0; border-radius: 8px; background: #101828; color: #fff; font-size: 13px; font-weight: 600">Open ticket</button>
+<button style="min-height: 44px; padding: 0 14px; border: 1px solid #98A2B3; border-radius: 8px; background: #fff; color: #101828; font-size: 13px; font-weight: 600">Snooze</button>
+</div>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 14px 20px">
+<span style="padding: 2px 8px; border-radius: 999px; background: #E0EAFF; color: #2D3282; font-weight: 600; font-size: 12px">Changed</span>
+<div style="flex: 1 1 300px; min-width: 0">
+<div style="font-size: 14px; font-weight: 600">Root certificate changed</div>
+<div style="font-size: 13px; color: #475467">shop.example.com:443 · Example Root R1 → Example Root R3 · detected 30 Dec, 02:10</div>
+</div>
+<div style="display: flex; gap: 8px">
+<button style="min-height: 44px; padding: 0 14px; border: 0; border-radius: 8px; background: #101828; color: #fff; font-size: 13px; font-weight: 600">Accept as baseline</button>
+<button style="min-height: 44px; padding: 0 14px; border: 1px solid #98A2B3; border-radius: 8px; background: #fff; color: #101828; font-size: 13px; font-weight: 600">Escalate</button>
+</div>
+</div>
+</section>
+
+<aside style="flex: 1 1 300px; min-width: 0; background: #fff; border: 1px solid #E4E7EC; border-radius: 10px; padding: 20px; display: flex; flex-direction: column; gap: 14px">
+<h2 style="margin: 0; font-size: 16px; font-weight: 700">How status is decided</h2>
+<div style="display: flex; gap: 10px; align-items: baseline"><span style="padding: 2px 8px; border-radius: 999px; background: #FEE4E2; color: #912018; font-weight: 600; font-size: 12px; white-space: nowrap">Critical</span><span style="font-size: 13px; color: #344054">Leaf, intermediate or root expires in 7 days or less, or already expired. SSL 3, TLS 1.0 or 1.1 enabled. Weak cipher offered.</span></div>
+<div style="display: flex; gap: 10px; align-items: baseline"><span style="padding: 2px 8px; border-radius: 999px; background: #FEF0C7; color: #7A2E0E; font-weight: 600; font-size: 12px; white-space: nowrap">Warning</span><span style="font-size: 13px; color: #344054">Leaf, intermediate or root expires in 8 to 30 days.</span></div>
+<div style="display: flex; gap: 10px; align-items: baseline"><span style="padding: 2px 8px; border-radius: 999px; background: #E0EAFF; color: #2D3282; font-weight: 600; font-size: 12px; white-space: nowrap">Changed</span><span style="font-size: 13px; color: #344054">Intermediate or root fingerprint, protocol list or cipher list differs from the accepted baseline. Stays open until someone accepts or escalates.</span></div>
+<div style="display: flex; gap: 10px; align-items: baseline"><span style="padding: 2px 8px; border-radius: 999px; background: #D1FADF; color: #05603A; font-weight: 600; font-size: 12px; white-space: nowrap">Healthy</span><span style="font-size: 13px; color: #344054">More than 30 days on every cert and no drift.</span></div>
+<a href="#" style="font-size: 13px; font-weight: 600">Edit thresholds and baseline rules</a>
+</aside>
+</div>
+
+<section style="background: #fff; border: 1px solid #E4E7EC; border-radius: 10px">
+<div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; padding: 16px 20px; border-bottom: 1px solid #E4E7EC">
+<h2 style="margin: 0; font-size: 16px; font-weight: 700">All endpoints</h2>
+<div style="display: flex; flex-wrap: wrap; gap: 8px">
+<button aria-pressed="true" style="min-height: 44px; padding: 0 14px; border: 1px solid #101828; border-radius: 999px; background: #101828; color: #fff; font-size: 13px; font-weight: 600">All 6</button>
+<button aria-pressed="false" style="min-height: 44px; padding: 0 14px; border: 1px solid #98A2B3; border-radius: 999px; background: #fff; color: #101828; font-size: 13px; font-weight: 600">Critical 2</button>
+<button aria-pressed="false" style="min-height: 44px; padding: 0 14px; border: 1px solid #98A2B3; border-radius: 999px; background: #fff; color: #101828; font-size: 13px; font-weight: 600">Warning 1</button>
+<button aria-pressed="false" style="min-height: 44px; padding: 0 14px; border: 1px solid #98A2B3; border-radius: 999px; background: #fff; color: #101828; font-size: 13px; font-weight: 600">Changed 1</button>
+<button aria-pressed="false" style="min-height: 44px; padding: 0 14px; border: 1px solid #98A2B3; border-radius: 999px; background: #fff; color: #101828; font-size: 13px; font-weight: 600">Export CSV</button>
+</div>
+</div>
+<div style="overflow-x: auto">
+<table class="t">
+<thead>
+<tr>
+<th scope="col" style="width: 19%">Endpoint</th>
+<th scope="col" style="width: 9%">Status</th>
+<th scope="col" style="width: 12%">Leaf expires</th>
+<th scope="col" style="width: 12%">Intermediate expires</th>
+<th scope="col" style="width: 10%">Root expires</th>
+<th scope="col" style="width: 12%">Chain vs baseline</th>
+<th scope="col" style="width: 11%">TLS versions</th>
+<th scope="col" style="width: 9%">Ciphers</th>
+<th scope="col" style="width: 6%">Scanned</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<th scope="row"><a href="#detail">payments.example.com</a><div style="font-weight: 400; color: #475467; font-size: 12px">:443 · Payments team</div></th>
+<td><span style="padding: 2px 8px; border-radius: 999px; background: #FEE4E2; color: #912018; font-weight: 600; font-size: 12px">Critical</span></td>
+<td><div style="color: #912018; font-weight: 700">5 days</div><div style="color: #475467; font-size: 12px">4 Jan 2027</div></td>
+<td><div>412 days</div><div style="color: #475467; font-size: 12px">15 Feb 2028</div></td>
+<td><div>6.1 years</div><div style="color: #475467; font-size: 12px">Feb 2033</div></td>
+<td>Unchanged</td>
+<td>1.2, 1.3</td>
+<td><div>8 suites</div><div style="color: #475467; font-size: 12px">0 weak</div></td>
+<td>4 min</td>
+</tr>
+<tr>
+<th scope="row" style="background: #F5F8FF"><a href="#detail">sso.example.com</a><div style="font-weight: 400; color: #475467; font-size: 12px">:443 · Identity team · shown below</div></th>
+<td style="background: #F5F8FF"><span style="padding: 2px 8px; border-radius: 999px; background: #FEE4E2; color: #912018; font-weight: 600; font-size: 12px">Critical</span></td>
+<td style="background: #F5F8FF"><div>201 days</div><div style="color: #475467; font-size: 12px">19 Jul 2027</div></td>
+<td style="background: #F5F8FF"><div style="color: #7A2E0E; font-weight: 700">21 days</div><div style="color: #475467; font-size: 12px">20 Jan 2027</div></td>
+<td style="background: #F5F8FF"><div>3.4 years</div><div style="color: #475467; font-size: 12px">May 2030</div></td>
+<td style="background: #F5F8FF"><span style="padding: 2px 8px; border-radius: 999px; background: #E0EAFF; color: #2D3282; font-weight: 600; font-size: 12px; white-space: nowrap">Intermediate changed</span></td>
+<td style="background: #F5F8FF"><div>1.0, 1.2, 1.3</div><div style="color: #912018; font-size: 12px; font-weight: 600">1.0 added</div></td>
+<td style="background: #F5F8FF"><div>9 suites</div><div style="color: #912018; font-size: 12px; font-weight: 600">1 weak added</div></td>
+<td style="background: #F5F8FF">4 min</td>
+</tr>
+<tr>
+<th scope="row"><a href="#detail">api.example.com</a><div style="font-weight: 400; color: #475467; font-size: 12px">:443 · Platform team</div></th>
+<td><span style="padding: 2px 8px; border-radius: 999px; background: #FEF0C7; color: #7A2E0E; font-weight: 600; font-size: 12px">Warning</span></td>
+<td><div style="color: #7A2E0E; font-weight: 700">24 days</div><div style="color: #475467; font-size: 12px">23 Jan 2027</div></td>
+<td><div>398 days</div><div style="color: #475467; font-size: 12px">1 Feb 2028</div></td>
+<td><div>6.1 years</div><div style="color: #475467; font-size: 12px">Feb 2033</div></td>
+<td>Unchanged</td>
+<td>1.2, 1.3</td>
+<td><div>8 suites</div><div style="color: #475467; font-size: 12px">0 weak</div></td>
+<td>5 min</td>
+</tr>
+<tr>
+<th scope="row"><a href="#detail">shop.example.com</a><div style="font-weight: 400; color: #475467; font-size: 12px">:443 · Web team</div></th>
+<td><span style="padding: 2px 8px; border-radius: 999px; background: #E0EAFF; color: #2D3282; font-weight: 600; font-size: 12px">Changed</span></td>
+<td><div>260 days</div><div style="color: #475467; font-size: 12px">16 Sep 2027</div></td>
+<td><div>505 days</div><div style="color: #475467; font-size: 12px">18 May 2028</div></td>
+<td><div>8.9 years</div><div style="color: #475467; font-size: 12px">Nov 2035</div></td>
+<td><span style="padding: 2px 8px; border-radius: 999px; background: #E0EAFF; color: #2D3282; font-weight: 600; font-size: 12px; white-space: nowrap">Root changed</span></td>
+<td><div>1.2, 1.3</div><div style="color: #2D3282; font-size: 12px; font-weight: 600">1.1 removed</div></td>
+<td><div>6 suites</div><div style="color: #2D3282; font-size: 12px; font-weight: 600">2 removed</div></td>
+<td>5 min</td>
+</tr>
+<tr>
+<th scope="row"><a href="#detail">www.example.com</a><div style="font-weight: 400; color: #475467; font-size: 12px">:443 · Web team</div></th>
+<td><span style="padding: 2px 8px; border-radius: 999px; background: #D1FADF; color: #05603A; font-weight: 600; font-size: 12px">Healthy</span></td>
+<td><div>188 days</div><div style="color: #475467; font-size: 12px">6 Jul 2027</div></td>
+<td><div>505 days</div><div style="color: #475467; font-size: 12px">18 May 2028</div></td>
+<td><div>8.9 years</div><div style="color: #475467; font-size: 12px">Nov 2035</div></td>
+<td>Unchanged</td>
+<td>1.2, 1.3</td>
+<td><div>6 suites</div><div style="color: #475467; font-size: 12px">0 weak</div></td>
+<td>6 min</td>
+</tr>
+<tr>
+<th scope="row"><a href="#detail">mail.example.com</a><div style="font-weight: 400; color: #475467; font-size: 12px">:993 · Messaging team</div></th>
+<td><span style="padding: 2px 8px; border-radius: 999px; background: #D1FADF; color: #05603A; font-weight: 600; font-size: 12px">Healthy</span></td>
+<td><div>97 days</div><div style="color: #475467; font-size: 12px">6 Apr 2027</div></td>
+<td><div>412 days</div><div style="color: #475467; font-size: 12px">15 Feb 2028</div></td>
+<td><div>6.1 years</div><div style="color: #475467; font-size: 12px">Feb 2033</div></td>
+<td>Unchanged</td>
+<td>1.2, 1.3</td>
+<td><div>7 suites</div><div style="color: #475467; font-size: 12px">0 weak</div></td>
+<td>6 min</td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+
+<section id="detail" style="display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between">
+<div>
+<div style="font-size: 12px; font-weight: 600; color: #475467">Endpoint detail</div>
+<h2 style="margin: 0; font-size: 20px; font-weight: 700">sso.example.com:443</h2>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px">
+<button style="min-height: 44px; padding: 0 14px; border: 1px solid #98A2B3; border-radius: 8px; background: #fff; color: #101828; font-size: 13px; font-weight: 600">Rescan</button>
+<button style="min-height: 44px; padding: 0 14px; border: 1px solid #98A2B3; border-radius: 8px; background: #fff; color: #101828; font-size: 13px; font-weight: 600">Assign owner</button>
+<button style="min-height: 44px; padding: 0 14px; border: 0; border-radius: 8px; background: #101828; color: #fff; font-size: 13px; font-weight: 600">Accept current state as baseline</button>
+</div>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
+<div style="flex: 1 1 380px; min-width: 0; background: #fff; border: 1px solid #E4E7EC; border-radius: 10px; padding: 20px; display: flex; flex-direction: column; gap: 12px">
+<h3 style="margin: 0; font-size: 15px; font-weight: 700">Certificate chain</h3>
+
+<div style="border: 1px solid #E4E7EC; border-radius: 8px; padding: 14px; display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center"><span style="font-size: 12px; font-weight: 600; color: #475467">Leaf</span><span style="padding: 2px 8px; border-radius: 999px; background: #D1FADF; color: #05603A; font-weight: 600; font-size: 12px">201 days left</span></div>
+<div style="font-size: 14px; font-weight: 600">CN=sso.example.com</div>
+<div style="font-size: 13px; color: #475467">SAN sso.example.com, login.example.com · RSA 2048 · SHA-256</div>
+<div style="font-size: 13px; color: #475467">Valid 19 Jul 2026 to 19 Jul 2027 · issued by Example Issuing CA G2</div>
+<div style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #344054; overflow-wrap: anywhere">SHA-256 4A:9C:17:…:E2:0B</div>
+</div>
+
+<div style="border: 1px solid #F79009; border-radius: 8px; padding: 14px; display: flex; flex-direction: column; gap: 6px; background: #FFFCF5">
+<div style="display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center"><span style="font-size: 12px; font-weight: 600; color: #475467">Intermediate</span><span style="display: flex; gap: 6px"><span style="padding: 2px 8px; border-radius: 999px; background: #E0EAFF; color: #2D3282; font-weight: 600; font-size: 12px">Changed 29 Dec</span><span style="padding: 2px 8px; border-radius: 999px; background: #FEF0C7; color: #7A2E0E; font-weight: 600; font-size: 12px">21 days left</span></span></div>
+<div style="font-size: 14px; font-weight: 600">CN=Example Issuing CA G2</div>
+<div style="font-size: 13px; color: #475467">Valid 20 Jan 2022 to 20 Jan 2027 · issued by Example Root R1</div>
+<div style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #344054; overflow-wrap: anywhere">Now&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; SHA-256 7F:21:B8:…:5D:C4</div>
+<div style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #475467; overflow-wrap: anywhere">Baseline SHA-256 1E:66:0A:…:93:7A (Example Issuing CA G3)</div>
+</div>
+
+<div style="border: 1px solid #E4E7EC; border-radius: 8px; padding: 14px; display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center"><span style="font-size: 12px; font-weight: 600; color: #475467">Root</span><span style="padding: 2px 8px; border-radius: 999px; background: #D1FADF; color: #05603A; font-weight: 600; font-size: 12px">3.4 years left</span></div>
+<div style="font-size: 14px; font-weight: 600">CN=Example Root R1</div>
+<div style="font-size: 13px; color: #475467">Valid May 2010 to May 2030 · self-signed · unchanged</div>
+<div style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #344054; overflow-wrap: anywhere">SHA-256 C3:05:DE:…:44:19</div>
+</div>
+</div>
+
+<div style="flex: 1 1 380px; min-width: 0; display: flex; flex-direction: column; gap: 24px">
+<div style="background: #fff; border: 1px solid #E4E7EC; border-radius: 10px; padding: 20px; display: flex; flex-direction: column; gap: 10px">
+<h3 style="margin: 0; font-size: 15px; font-weight: 700">Protocol versions</h3>
+<div style="display: flex; justify-content: space-between; gap: 8px; font-size: 13px"><span style="font-weight: 600">TLS 1.3</span><span style="color: #05603A; font-weight: 600">Enabled · as baseline</span></div>
+<div style="display: flex; justify-content: space-between; gap: 8px; font-size: 13px"><span style="font-weight: 600">TLS 1.2</span><span style="color: #05603A; font-weight: 600">Enabled · as baseline</span></div>
+<div style="display: flex; justify-content: space-between; gap: 8px; font-size: 13px"><span style="font-weight: 600">TLS 1.1</span><span style="color: #475467">Disabled · as baseline</span></div>
+<div style="display: flex; justify-content: space-between; gap: 8px; font-size: 13px; background: #FEE4E2; margin: 0 -8px; padding: 6px 8px; border-radius: 6px"><span style="font-weight: 600">TLS 1.0</span><span style="color: #912018; font-weight: 700">Enabled · was disabled</span></div>
+<div style="display: flex; justify-content: space-between; gap: 8px; font-size: 13px"><span style="font-weight: 600">SSL 3.0</span><span style="color: #475467">Disabled · as baseline</span></div>
+</div>
+
+<div style="background: #fff; border: 1px solid #E4E7EC; border-radius: 10px; padding: 20px; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: baseline"><h3 style="margin: 0; font-size: 15px; font-weight: 700">Cipher suites</h3><span style="font-size: 12px; color: #475467">9 offered · 1 added · 1 removed</span></div>
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; align-items: center; background: #FEE4E2; margin: 0 -8px; padding: 6px 8px; border-radius: 6px"><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; overflow-wrap: anywhere">TLS_RSA_WITH_3DES_EDE_CBC_SHA</span><span style="font-size: 12px; font-weight: 700; color: #912018">Added · weak</span></div>
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; align-items: center; background: #E0EAFF; margin: 0 -8px; padding: 6px 8px; border-radius: 6px"><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; text-decoration: line-through; overflow-wrap: anywhere">TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256</span><span style="font-size: 12px; font-weight: 700; color: #2D3282">Removed</span></div>
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; align-items: center"><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; overflow-wrap: anywhere">TLS_AES_256_GCM_SHA384</span><span style="font-size: 12px; color: #05603A; font-weight: 600">Strong · TLS 1.3</span></div>
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; align-items: center"><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; overflow-wrap: anywhere">TLS_AES_128_GCM_SHA256</span><span style="font-size: 12px; color: #05603A; font-weight: 600">Strong · TLS 1.3</span></div>
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; align-items: center"><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; overflow-wrap: anywhere">TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384</span><span style="font-size: 12px; color: #05603A; font-weight: 600">Strong · TLS 1.2</span></div>
+<a href="#" style="font-size: 13px; font-weight: 600">Show all 9 suites</a>
+</div>
+</div>
+
+<div style="flex: 1 1 300px; min-width: 0; background: #fff; border: 1px solid #E4E7EC; border-radius: 10px; padding: 20px; display: flex; flex-direction: column; gap: 14px">
+<h3 style="margin: 0; font-size: 15px; font-weight: 700">Change history</h3>
+<div style="border-left: 2px solid #D0D5DD; padding-left: 12px"><div style="font-size: 12px; color: #475467">29 Dec 2026, 21:40</div><div style="font-size: 13px; font-weight: 600">TLS 1.0 enabled</div><div style="font-size: 13px; color: #475467">Protocols 1.2, 1.3 → 1.0, 1.2, 1.3</div></div>
+<div style="border-left: 2px solid #D0D5DD; padding-left: 12px"><div style="font-size: 12px; color: #475467">29 Dec 2026, 21:40</div><div style="font-size: 13px; font-weight: 600">Cipher list changed</div><div style="font-size: 13px; color: #475467">1 added (3DES), 1 removed (CHACHA20)</div></div>
+<div style="border-left: 2px solid #D0D5DD; padding-left: 12px"><div style="font-size: 12px; color: #475467">29 Dec 2026, 21:40</div><div style="font-size: 13px; font-weight: 600">Intermediate changed</div><div style="font-size: 13px; color: #475467">Example Issuing CA G3 → G2</div></div>
+<div style="border-left: 2px solid #D0D5DD; padding-left: 12px"><div style="font-size: 12px; color: #475467">19 Jul 2026, 10:02</div><div style="font-size: 13px; font-weight: 600">Leaf certificate renewed</div><div style="font-size: 13px; color: #475467">Accepted as baseline by [NAME]</div></div>
+<div style="border-top: 1px solid #E4E7EC; padding-top: 14px; display: flex; flex-direction: column; gap: 6px">
+<div style="font-size: 12px; font-weight: 600; color: #475467">Ownership</div>
+<div style="font-size: 13px">Identity team · on-call [NAME]</div>
+<div style="font-size: 13px">Ticket: none open</div>
+<a href="#" style="font-size: 13px; font-weight: 600">Open runbook</a>
+</div>
+</div>
+</div>
+</section>
+
+</div>
+</body>
+</html>
